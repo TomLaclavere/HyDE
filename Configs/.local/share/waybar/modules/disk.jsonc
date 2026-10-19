@@ -14,6 +14,6 @@
     "format-alt": "Disk: \udb83\udf86 {used}",
     "max-length": 20,
     "tooltip": true,
-    "tooltip-format": "\udb83\udf86 Memory: {percentage_used}%\n\ue266 Used: {used} / {total}\n\uf85a Available: {free}"
+    "tooltip-format": "\udb83\udf86 Memory: {percentage_used}%\n\ue266 Used: {used} / {total}\n\udb80\udf5b Available: {free}"
   }
 }
