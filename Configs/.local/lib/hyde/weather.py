@@ -142,11 +142,11 @@ if __name__ == "__main__":
     except ValueError:
         FORECAST_DAYS = 3
 
-    get_location = os.getenv("WEATHER_LOCATION", "48.8566,2.3522")
+    get_location = os.getenv("WEATHER_LOCATION", "44.6312,-0.3370")
     try:
         lat, lon = map(float, get_location.split(","))
     except Exception:
-        lat, lon = 48.8566, 2.3522
+        lat, lon = 44.6312, -0.3370
 
     # Validate variables
     if temp_unit not in ("c", "f"):
@@ -197,7 +197,7 @@ if __name__ == "__main__":
             icon = get_weather_icon(current["weathercode"])
             data["text"] = icon + " " + data["text"]
         if show_location:
-            data["text"] += " | Paris, FR"
+            data["text"] += " | Cérons, FR"
 
         # Tooltip
         data["tooltip"] = (
