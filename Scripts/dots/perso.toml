@@ -37,3 +37,17 @@ action = "preserve"
 source_root = "Configs/.icons"
 target_root = "${HOME}/.icons"
 paths = ["RedDot"]
+
+# Réglages VS Code (visual-studio-code-bin, dans pkg_perso.lst). code.toml les
+# déclare aussi, mais il n'est que dans le groupe optionals, jamais déployé.
+[[perso.files]]
+action = "preserve"
+source_root = "Configs/.config/Code/User"
+target_root = "${XDG_CONFIG_HOME}/Code/User"
+paths = ["settings.json"]
+
+[[perso.files]]
+action = "preserve"
+source_root = "Configs/.config"
+target_root = "${XDG_CONFIG_HOME}"
+paths = ["code-flags.conf"]

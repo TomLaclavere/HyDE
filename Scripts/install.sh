@@ -52,6 +52,9 @@ Options:
     -h, --shell            Re-evaluate shell configuration
     -m, --no-theme         Skip theme installation
     -t, --test             Test run (dry-run)
+    -u, --update           Update this machine from the repo: git pull, new
+                           personal packages, restore, then overwrite the
+                           personal files listed in perso_files.lst
     --help                 Show this help message
 
 Common combinations:
@@ -59,7 +62,9 @@ Common combinations:
     ./install.sh -p           # Pre-install only (run first if restore fails)
     ./install.sh -r           # Restore configs and dotfiles only
     ./install.sh -irs         # Install, restore, and services
-    ./install.sh -irsn       # Full install without nvidia
+    ./install.sh -irsn      # Full install without nvidia
+    ./install.sh -u         # Update from the repo (after a push elsewhere)
+    ./install.sh -um        # Same, without re-downloading the themes
 
 NOTE:
     If restore fails with "deez-dots not found", run: ./install.sh -p
@@ -68,6 +73,21 @@ NOTE:
 EOF
 	exit 0
 }
+
+# Combined short flags (-irs) are split into single ones (-i -r -s); the
+# parser below only knows single flags.
+orig_args=("$@")
+split_args=()
+for arg in "$@"; do
+	if [[ "${arg}" =~ ^-[a-zA-Z]{2,}$ ]]; then
+		for ((c = 1; c < ${#arg}; c++)); do
+			split_args+=("-${arg:c:1}")
+		done
+	else
+		split_args+=("${arg}")
+	fi
+done
+set -- "${split_args[@]}"
 
 operations=()
 dry_run=0
@@ -115,6 +135,10 @@ while [[ $# -gt 0 ]]; do
 		dry_run=1
 		shift
 		;;
+	-u | --update)
+		operations+=("update")
+		shift
+		;;
 	--help)
 		show_help
 		;;
@@ -146,6 +170,92 @@ has_operation() {
 	local op="$1"
 	[[ " ${operations[*]} " =~ " ${op} " ]]
 }
+
+# Every temporary file goes through one EXIT trap; setting a trap per file
+# replaced the previous one and left the earlier files behind.
+tmp_files=()
+cleanup_tmp() { if [ ${#tmp_files[@]} -gt 0 ]; then rm -f "${tmp_files[@]}"; fi; }
+trap cleanup_tmp EXIT
+
+#------------------------#
+# bootstrap requirements #
+#------------------------#
+# A minimal Arch install (base / base-devel) has no python3, yet the Python
+# environment below is the first thing the installer needs, before any package
+# is installed. git and base-devel are needed to build the AUR helper.
+if has_operation "pre" || has_operation "install" || has_operation "restore"; then
+	bootstrap_missing=()
+	command -v python3 &>/dev/null || bootstrap_missing+=("python")
+	command -v git &>/dev/null || bootstrap_missing+=("git")
+	pacman -Qq base-devel &>/dev/null || bootstrap_missing+=("base-devel")
+	if [ ${#bootstrap_missing[@]} -gt 0 ]; then
+		if [ "${flg_DryRun}" -eq 1 ]; then
+			print_log -y "[BOOTSTRAP] " -b "dry-run :: " "Would install ${bootstrap_missing[*]}"
+		else
+			print_log -g "[BOOTSTRAP] " -b "install :: " "${bootstrap_missing[*]}"
+			sudo pacman -S --needed ${use_default:+"$use_default"} "${bootstrap_missing[@]}" || {
+				print_log -err "[BOOTSTRAP] " -crit "ERROR" "Could not install ${bootstrap_missing[*]}"
+				exit 1
+			}
+		fi
+	fi
+fi
+
+#-------------------------#
+# update from the repo    #
+#-------------------------#
+# Brings this machine in line with what was pushed from another one. The
+# restore below redeploys HyDE, but HyDE deploys the personal files as
+# "preserve" and never overwrites them, so the update also copies them over
+# afterwards (sync_perso.sh apply, in the restore section).
+if has_operation "update"; then
+	cat <<"EOF"
+
+             _     _
+ _ _ ___ ___| |___| |_ ___
+| | | . | . | | .'|  _| -_|
+|___|  _|___|___|__,|_| |___|
+    |_|
+
+EOF
+
+	# The pull happens once. When it brings a new revision, the installer
+	# starts again from the new copy of itself: bash reads a script as it
+	# runs it, so carrying on in a file that was just rewritten is unsafe.
+	if [ "${HYDE_UPDATE_PULLED:-0}" -ne 1 ]; then
+		if ! git -C "${cloneDir}" diff --quiet || ! git -C "${cloneDir}" diff --cached --quiet; then
+			print_log -err "[UPDATE] " -crit "ERROR" "${cloneDir} has uncommitted changes; commit or stash them first"
+			exit 1
+		fi
+		if [ "${flg_DryRun}" -eq 1 ]; then
+			print_log -y "[UPDATE] " -b "dry-run :: " "Would run git pull --ff-only in ${cloneDir}"
+		else
+			old_head="$(git -C "${cloneDir}" rev-parse HEAD)"
+			print_log -g "[UPDATE] " -b "pull :: " "${cloneDir}"
+			git -C "${cloneDir}" pull --ff-only || {
+				print_log -err "[UPDATE] " -crit "ERROR" "git pull failed; the local branch may have diverged from the remote"
+				exit 1
+			}
+			if [ "$(git -C "${cloneDir}" rev-parse HEAD)" != "${old_head}" ]; then
+				print_log -g "[UPDATE] " -b "restart :: " "Running the updated installer"
+				HYDE_UPDATE_PULLED=1 exec "${installDir}/install.sh" "${orig_args[@]}"
+			fi
+			print_log -g "[UPDATE] " -b "pull :: " "Already up to date"
+		fi
+	fi
+
+	# New packages added to the personal list on the other machine.
+	if [ "${flg_DryRun}" -eq 1 ]; then
+		print_log -y "[PERSO] " -b "dry-run :: " "Would install new packages from pkg_perso.lst"
+	elif [ -f "${installDir}/pkg_perso.lst" ]; then
+		print_log -g "[PERSO] " -b "install :: " "New personal packages..."
+		"${installDir}/install_pkg.sh" "${installDir}/pkg_perso.lst" || {
+			print_log -warn "[PERSO] " "Some personal packages failed; rerun: ./install_pkg.sh pkg_perso.lst"
+		}
+	fi
+
+	has_operation "restore" || operations+=("restore")
+fi
 
 #--------------------#
 # pre-install script #
@@ -276,7 +386,7 @@ EOF
 	# build transient TOML: core deps + nvidia  #
 	#------------------------------------------#
 	core_toml="$(mktemp --suffix=-core.toml)"
-	trap 'rm -f "${core_toml}"' RETURN EXIT
+	tmp_files+=("${core_toml}")
 
 	cat > "${core_toml}" <<-TOML
 		# Auto-generated by install.sh — core deps
@@ -321,6 +431,20 @@ EOF
 		}
 		print_log -g "[CORE] " -b "complete :: " "Core packages installed"
 	fi
+
+	#-------------------------------------#
+	# install personal packages (fork)    #
+	#-------------------------------------#
+	# Apps started and bound in hyprland.lua (brave, thunderbird, thunar,
+	# code, protonvpn...) come from this list, so it belongs in the main run,
+	# before the reboot prompt. A failure here only warns.
+	persoList="${installDir}/pkg_perso.lst"
+	if [ -f "${persoList}" ]; then
+		print_log -g "[PERSO] " -b "install :: " "Personal packages from ${persoList}..."
+		"${installDir}/install_pkg.sh" "${persoList}" || {
+			print_log -warn "[PERSO] " "Some personal packages failed; rerun: ./install_pkg.sh pkg_perso.lst"
+		}
+	fi
 fi
 
 #---------------------------#
@@ -344,7 +468,7 @@ EOF
 	# rebuild transient TOML: core deps+nvidia  #
 	#------------------------------------------#
 	core_toml="$(mktemp --suffix=-core.toml)"
-	trap 'rm -f "${core_toml}"' RETURN EXIT
+	tmp_files+=("${core_toml}")
 
 	cat > "${core_toml}" <<-TOML
 		[global]
@@ -369,7 +493,7 @@ EOF
 	# rebuild transient TOML: extra deps+shell  #
 	#------------------------------------------#
 	extra_toml="$(mktemp --suffix=-extra.toml)"
-	trap 'rm -f "${extra_toml}"' RETURN EXIT
+	tmp_files+=("${extra_toml}")
 
 	cat > "${extra_toml}" <<-TOML
 		[global]
@@ -510,6 +634,19 @@ EOF
 		fi
 	fi
 
+	# Personal files, after the deploy (which leaves existing ones alone) and
+	# before the theme and Waybar steps below, which build on them: Waybar's
+	# config.jsonc, for one, is regenerated from the active layout.
+	if has_operation "update"; then
+		print_log -g "[PERSO] " -b "apply :: " "Personal files from the repo..."
+		perso_args=(apply)
+		[ "${flg_DryRun}" -eq 1 ] && perso_args+=(--dry-run)
+		"${installDir}/sync_perso.sh" "${perso_args[@]}" || {
+			print_log -err "[PERSO] " -crit "ERROR" "Some personal files were not applied"
+			perso_failed=1
+		}
+	fi
+
 	"${installDir}/restore_thm.sh"
 	print_log -g "[generate] " "cache ::" "Wallpapers..."
 	if [ "${flg_DryRun}" -ne 1 ]; then
@@ -611,14 +748,25 @@ if [ "${theme_failed:-0}" -ne 0 ]; then
 	exit 1
 fi
 
+if [ "${perso_failed:-0}" -ne 0 ]; then
+	print_log -err "[PERSO] " -crit "ERROR" "Some personal files were not applied. Deal with the failures reported above and run ./sync_perso.sh apply."
+	print_log -b "Log" " :: " -y "View logs at ${cacheDir}/logs/${HYDE_LOG}"
+	exit 1
+fi
+
 if has_operation "install"; then
 	echo ""
 	print_log -g "Installation" " :: " "COMPLETED!"
 fi
 print_log -b "Log" " :: " -y "View logs at ${cacheDir}/logs/${HYDE_LOG}"
-if has_operation "install" ||
+if has_operation "update"; then
+	# An update changes configuration, not the system: a reload is enough.
+	if [ $dry_run -ne 1 ]; then
+		print_log -g "Update" " :: " "COMPLETED! Run 'hyprctl reload' (or log out and back in) to see every change."
+	fi
+elif { has_operation "install" ||
 	has_operation "restore" ||
-	has_operation "services" &&
+	has_operation "services"; } &&
 	[ $dry_run -ne 1 ]; then
 
 	if [[ -z "${HYPRLAND_CONFIG:-}" ]] || [[ ! -f "${HYPRLAND_CONFIG}" ]]; then

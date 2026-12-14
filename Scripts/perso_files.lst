@@ -1,0 +1,42 @@
+# Fichiers perso (TomLaclavere) gardés à l'identique entre les machines.
+#
+# Utilisé par sync_perso.sh :
+#   ./sync_perso.sh capture   machine live -> dépôt (puis git diff, commit, push)
+#   ./sync_perso.sh apply     dépôt -> machine live (lancé par ./install.sh -u)
+#
+# Un chemin par ligne, relatif à Configs/. Un chemin en .config/ va dans
+# $XDG_CONFIG_HOME, les autres dans $HOME. Un dossier est copié fichier par
+# fichier ; rien n'est jamais supprimé de l'autre côté.
+#
+# Volontairement absents :
+#   .config/hypr/monitors.lua                propre à chaque machine (écrans)
+#   .config/hyde/themes/Dracula/wallpapers   113 Mo, et le thème y ajoute ses
+#                                            propres fonds ; les nouveaux fonds
+#                                            du dépôt arrivent déjà via -r
+
+# Hyprland
+.config/hypr/hyprland.lua
+.config/hypr/hypridle.conf
+.config/hypr/hyprlock.conf
+
+# Waybar
+.config/waybar/config.jsonc
+.config/waybar/user-style.css
+.config/waybar/layouts/perso.jsonc
+.config/waybar/scripts
+
+# Shell et terminal
+.config/zsh/.zshrc
+.config/zsh/user.zsh
+.config/fastfetch
+
+# Éditeurs
+.config/micro/settings.json
+.config/micro/bindings.json
+.config/micro/colorschemes
+.config/Code/User/settings.json
+.config/code-flags.conf
+
+# Divers
+.local/bin/toggle-laser-cursor.sh
+.icons/RedDot

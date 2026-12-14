@@ -1,5 +1,6 @@
 # Paquets perso (TomLaclavere), en plus de pkg_core.lst
-# Usage : cd Scripts && ./install.sh pkg_perso.lst
+# Installé automatiquement par ./install.sh (étape install).
+# Pour relancer seul : cd Scripts && ./install_pkg.sh pkg_perso.lst
 
 biber
 brave-bin

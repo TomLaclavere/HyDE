@@ -11,19 +11,35 @@
 > **Fork perso de [HyDE](https://github.com/HyDE-Project/HyDE).** Pour obtenir la même installation :
 >
 > ```shell
-> pacman -S --needed git base-devel
+> sudo pacman -S --needed git base-devel python
 > git clone https://github.com/TomLaclavere/HyDE ~/HyDE
 > cd ~/HyDE/Scripts
 > ./install.sh
-> ./install_pkg.sh pkg_perso.lst
 > ```
 >
-> - `Scripts/pkg_perso.lst` : paquets perso installés en plus de HyDE.
+> - `Scripts/pkg_perso.lst` : paquets perso, installés par `./install.sh` (relancer seul : `./install_pkg.sh pkg_perso.lst`).
+> - Réglages VS Code (`Configs/.config/Code/User/settings.json`, `code-flags.conf`) : déployés via `Scripts/dots/perso.toml`.
 > - `Scripts/themepatcher.lst` : ajoute le thème Dracula (thème actif).
 > - `Scripts/dots/perso.toml` : déploie les fichiers perso (layout waybar `perso`, `monitors.lua`, fonds d'écran Dracula, micro, curseur laser).
 > - Réglages Hyprland perso : `Configs/.config/hypr/hyprland.lua` (clavier fr, gaps, thème GTK, raccourcis).
 > - Flatpaks (optionnel) : `Scripts/extra/install_fpk.sh`.
 > - Le thème actif se choisit après l'installation avec `Super+Shift+T` → Dracula.
+>
+> **Synchroniser plusieurs machines.** HyDE ne réécrit jamais les fichiers perso déjà
+> présents ; la liste `Scripts/perso_files.lst` dit lesquels suivre (`monitors.lua` en
+> est exclu : il est propre à chaque machine).
+>
+> ```shell
+> # machine où la config a été modifiée
+> cd ~/HyDE/Scripts && ./sync_perso.sh capture   # live -> dépôt
+> git diff && git commit -am "..." && git push
+>
+> # autre machine
+> cd ~/HyDE/Scripts && ./install.sh -u            # pull, paquets, restore, fichiers perso
+> ```
+>
+> `./install.sh -um` fait la même chose sans retélécharger les thèmes. Les fichiers
+> remplacés sont sauvegardés dans `~/.cache/hyde/perso-backup/`.
 
 
 ![hyde_banner](Source/assets/hyde_banner.png)
