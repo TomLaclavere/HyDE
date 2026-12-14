@@ -42,7 +42,7 @@ init_query() {
     fi
 
     if [[ -z "$CPUINFO_MAX_FREQ" ]]; then
-        CPUINFO_MAX_FREQ=$(lscpu | awk '/CPU max MHz/ { sub(/\..*/,"",$4); print $4}')
+        CPUINFO_MAX_FREQ=$(LC_ALL=C lscpu | awk '/CPU max MHz/ { sub(/\..*/,"",$4); print $4}')
         echo "CPUINFO_MAX_FREQ=\"$CPUINFO_MAX_FREQ\"" >>"${cpu_info_file}"
     fi
 
@@ -178,7 +178,7 @@ to_entries[] |
 select(.key | 
 test("temp[0-9]+_input")) | 
 .value | floor))°C") | 
-join("\\n\t")' <<<"$sensors_json")"
+join("\\n\\t")' <<<"$sensors_json")"
 
 if [ -n "${CPUINFO_TEMPERATURE_ID}" ]; then
     temperature=$(grep -oP "(?<=${CPUINFO_TEMPERATURE_ID}: )\d+" <<<"${cpu_temps}")
